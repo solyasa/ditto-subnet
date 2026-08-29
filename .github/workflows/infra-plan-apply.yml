@@ -12,7 +12,7 @@ on:
         description: Terraform state root
         required: true
         type: choice
-        options: [gcp-platform, cloudflare-dittobench]
+        options: [gcp-platform, gcp-preview, cloudflare-dittobench]
       plan_sha:
         description: Exact main commit used by the plan (required for apply)
         required: false
@@ -75,6 +75,7 @@ jobs:
         run: |
           case '${{ inputs.root }}' in
             gcp-platform) root=infra/terraform/stacks/gcp-platform ;;
+            gcp-preview) root=infra/terraform/stacks/gcp-preview ;;
             cloudflare-dittobench) root=infra/terraform/stacks/cloudflare-dittobench ;;
             *) exit 2 ;;
           esac
@@ -152,12 +153,17 @@ jobs:
               extra+=(-target="${addr}")
             done
           fi
-          # CLI variables intentionally outrank prod.auto.tfvars, whose checked-in
-          # absent value is the safe default outside this protected ceremony.
-          terraform -chdir=${{ steps.root.outputs.path }} plan -out=tfplan \
-            -var="validator_hotkey_admin_phase=${TF_VAR_validator_hotkey_admin_phase}" \
-            -var="validator_hotkey_admin_revision=${TF_VAR_validator_hotkey_admin_revision}" \
-            "${extra[@]}"
+          if [ '${{ inputs.root }}' = gcp-platform ]; then
+            # CLI variables intentionally outrank prod.auto.tfvars, whose checked-in
+            # absent value is the safe default outside this protected ceremony.
+            terraform -chdir=${{ steps.root.outputs.path }} plan -out=tfplan \
+              -var="validator_hotkey_admin_phase=${TF_VAR_validator_hotkey_admin_phase}" \
+              -var="validator_hotkey_admin_revision=${TF_VAR_validator_hotkey_admin_revision}" \
+              "${extra[@]}"
+          else
+            terraform -chdir=${{ steps.root.outputs.path }} plan -out=tfplan \
+              "${extra[@]}"
+          fi
 
       - name: Reject replacement of an armed hotkey admin
         if: inputs.root == 'gcp-platform' && inputs.validator_hotkey_admin_phase == 'armed'
@@ -232,6 +238,7 @@ jobs:
         run: |
           case '${{ inputs.root }}' in
             gcp-platform) root=infra/terraform/stacks/gcp-platform ;;
+            gcp-preview) root=infra/terraform/stacks/gcp-preview ;;
             cloudflare-dittobench) root=infra/terraform/stacks/cloudflare-dittobench ;;
             *) exit 2 ;;
           esac
